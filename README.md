@@ -87,29 +87,6 @@ lib/
 Screens talk to Providers, and Providers talk to repository interfaces. Because of that, the
 SQLite storage could be replaced by a real backend without touching a screen.
 
-### Decisions I would explain in an interview
-
-- **Money is whole cents** in a small value type, never a double, so totals never drift.
-- **Placing an order is one database transaction** that saves the order and its items and
-  empties the cart. A failure rolls everything back. Each checkout attempt has an idempotency
-  key, so a double tap or a lost reply cannot create two orders.
-- **Orders keep a snapshot** of the address and the prices at purchase time, so later edits do
-  not change history.
-- **A guest cart merges into the user cart in one transaction** at sign in, using a pure function.
-- **Cart writes are queued.** The screen updates at once and the database is written in order,
-  so fast taps are never lost. A failed write re-reads the database.
-- **Order status and notifications are calculated from time**, not stored, so they can never
-  disagree with the order.
-- **Filtering and sorting happen on the phone** for what the server cannot do. That suits a
-  catalog of about 200 products and would not scale. A large catalog needs the server to filter.
-- **Late replies are ignored** with a generation counter, so a slow old search cannot
-  overwrite a newer one.
-- **Deleting data is guarded by a test** that walks every table with an owner column and fails
-  if one is missing from the erase list.
-- **Sign in tokens** are kept in the phone's secure storage and refreshed once when a request
-  gets a 401. Only a rejected refresh token signs the person out, never a lost connection.
-
-### Two bugs the tests did not catch at first
 
 **The API address.** It was read in two places, and the network client read it without a default
 value. With a plain `flutter run` every request went out with no host and failed quietly with a
