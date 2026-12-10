@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -45,6 +46,7 @@ import 'features/shell/shell_tabs.dart';
 import 'features/wishlist/data/sqlite_wishlist_repository.dart';
 import 'features/wishlist/data/wishlist_repository.dart';
 import 'features/wishlist/presentation/wishlist_provider.dart';
+import 'firebase_options.dart';
 
 class AppDependencies {
   final ProductRepository products;
@@ -78,6 +80,8 @@ class AppDependencies {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   final tokenStore = SecureTokenStore();
 
