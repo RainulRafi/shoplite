@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1085849177442",
+    "project_id": "shoplite-a1a65",
+    "storage_bucket": "shoplite-a1a65.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1085849177442:android:3b67548e80eb70e342303b",
+        "android_client_info": {
+          "package_name": "com.rainulrafi.shoplite"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBRS59Lc6gKHnddglwC5kZXmLOjIZ4r5-o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
