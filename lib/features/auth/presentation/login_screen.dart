@@ -7,8 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_input.dart';
 import 'auth_provider.dart';
 
-const String _demoUsername = 'emilys';
-const String _demoPassword = 'emilyspass';
+final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 class LoginScreen extends StatefulWidget {
   final String? reason;
@@ -21,7 +20,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _username = TextEditingController();
+  final _email = TextEditingController();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
 
@@ -31,19 +30,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    _username.dispose();
+    _email.dispose();
     _password.dispose();
     _passwordFocus.dispose();
     super.dispose();
-  }
-
-  void _fillDemo() {
-    setState(() {
-      _username.text = _demoUsername;
-      _password.text = _demoPassword;
-      _error = null;
-    });
-    _formKey.currentState?.validate();
   }
 
   Future<void> _submit() async {
@@ -57,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
 
-    final failure = await auth.signIn(_username.text, _password.text);
+    final failure = await auth.signInWithEmail(_email.text, _password.text);
     if (!mounted) return;
 
     if (failure == null) {
@@ -165,22 +155,28 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const FieldLabel('Username'),
+                            const FieldLabel('Email'),
                             TextFormField(
-                              controller: _username,
+                              controller: _email,
                               enabled: !_submitting,
+                              keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.username],
+                              autofillHints: const [AutofillHints.email],
                               autocorrect: false,
                               enableSuggestions: false,
                               style: TextStyle(color: c.ink, fontSize: 16),
                               decoration: appInputDecoration(
                                 context,
-                                hint: 'Your username',
+                                hint: 'you@example.com',
                               ),
-                              validator: (v) => (v ?? '').trim().isEmpty
-                                  ? 'Enter your username'
-                                  : null,
+                              validator: (v) {
+                                final value = (v ?? '').trim();
+                                if (value.isEmpty) return 'Enter your email';
+                                if (!_emailPattern.hasMatch(value)) {
+                                  return 'Enter a valid email address';
+                                }
+                                return null;
+                              },
                               onFieldSubmitted: (_) =>
                                   _passwordFocus.requestFocus(),
                             ),
@@ -305,74 +301,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       child: const Text('Continue browsing'),
-                    ),
-                    const SizedBox(height: 20),
-
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        border: Border.all(color: c.border),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Demo account',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: c.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'This practice app signs in to a public test server. '
-                            'Use the demo account to try it.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.45,
-                              color: c.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Username: $_demoUsername\nPassword: $_demoPassword',
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.5,
-                              color: c.ink,
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: _submitting ? null : _fillDemo,
-                              style: TextButton.styleFrom(
-                                foregroundColor: c.accentFg,
-                                minimumSize: const Size(64, 48),
-                                padding: EdgeInsets.zero,
-                                textStyle: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              child: const Text('Fill in demo account'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Sign up and password reset are not available in this practice app.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: c.faint,
-                      ),
                     ),
                   ],
                 ),

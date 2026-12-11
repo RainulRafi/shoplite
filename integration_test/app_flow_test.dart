@@ -18,7 +18,9 @@ import 'package:shoplite/features/wishlist/data/sqlite_wishlist_repository.dart'
 import 'package:shoplite/main.dart';
 import 'package:sqflite/sqflite.dart';
 
-import '../test/helpers/fake_token_store.dart';
+import 'package:shoplite/features/auth/data/auth_user.dart';
+
+import '../test/helpers/fake_auth_gateway.dart';
 import '../test/helpers/order_fixtures.dart';
 import 'fake_backend.dart';
 
@@ -34,8 +36,13 @@ Future<AppDependencies> _buildDeps(Database db) async {
   Future<Database> open() async => db;
 
   final auth = AuthProvider(
-    FakeAuthRepository(),
-    FakeTokenStore(testTokens, 1),
+    FakeAuthGateway(
+      signedInAs: const AuthUser(
+        uid: '1',
+        email: 'emily@x.test',
+        displayName: 'Emily Johnson',
+      ),
+    ),
   );
   await auth.restore();
 

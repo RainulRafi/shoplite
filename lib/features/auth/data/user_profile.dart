@@ -1,10 +1,14 @@
+import 'auth_user.dart';
+
 class UserProfile {
-  final int id;
+  final String id;
   final String username;
   final String email;
   final String firstName;
   final String lastName;
   final String image;
+  final String phone;
+  final bool emailVerified;
 
   const UserProfile({
     required this.id,
@@ -13,16 +17,35 @@ class UserProfile {
     this.firstName = '',
     this.lastName = '',
     this.image = '',
+    this.phone = '',
+    this.emailVerified = false,
   });
 
-  factory UserProfile.fromJson(Map<String, dynamic> json) {
+  factory UserProfile.fromAuthUser(AuthUser user) {
+    final parts = user.displayName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    final first = parts.isEmpty ? '' : parts.first;
+    final last = parts.length > 1 ? parts.sublist(1).join(' ') : '';
+
+    final emailName = user.email.contains('@')
+        ? user.email.split('@').first
+        : '';
+    final username = emailName.isNotEmpty
+        ? emailName
+        : (user.phoneNumber.isNotEmpty ? user.phoneNumber : user.uid);
+
     return UserProfile(
-      id: json['id'] as int,
-      username: json['username'] as String,
-      email: json['email'] as String? ?? '',
-      firstName: json['firstName'] as String? ?? '',
-      lastName: json['lastName'] as String? ?? '',
-      image: json['image'] as String? ?? '',
+      id: user.uid,
+      username: username,
+      email: user.email,
+      firstName: first,
+      lastName: last,
+      image: user.photoUrl,
+      phone: user.phoneNumber,
+      emailVerified: user.emailVerified,
     );
   }
 

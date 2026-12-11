@@ -17,7 +17,7 @@ class ProfileOverride {
 
 @immutable
 class EffectiveProfile {
-  final int id;
+  final String id;
   final String username;
   final String email;
   final String image;
@@ -43,7 +43,7 @@ class EffectiveProfile {
       image: base.image,
       firstName: override?.firstName ?? base.firstName,
       lastName: override?.lastName ?? base.lastName,
-      phone: override?.phone ?? '',
+      phone: override?.phone ?? base.phone,
     );
   }
 

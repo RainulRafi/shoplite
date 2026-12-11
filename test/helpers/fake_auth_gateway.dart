@@ -13,6 +13,10 @@ class FakeAuthGateway implements AuthGateway {
 
   AuthFailure? failNextWith;
 
+  AuthFailure? failVerificationWith;
+
+  Completer<void>? holdReload;
+
   AuthUser? userToReturn;
 
   int signInCalls = 0;
@@ -94,11 +98,14 @@ class FakeAuthGateway implements AuthGateway {
   @override
   Future<void> sendEmailVerification() async {
     verificationCalls++;
+    final failure = failVerificationWith;
+    if (failure != null) throw failure;
     _failIfAsked();
   }
 
   @override
   Future<AuthUser?> reloadUser() async {
+    await holdReload?.future;
     _failIfAsked();
     return _current;
   }

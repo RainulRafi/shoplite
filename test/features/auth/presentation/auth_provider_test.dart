@@ -1,209 +1,280 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
-import 'package:shoplite/core/network/api_exception.dart';
-import 'package:shoplite/core/storage/token_store.dart';
-import 'package:shoplite/features/auth/data/auth_repository.dart';
-import 'package:shoplite/features/auth/data/auth_session.dart';
-import 'package:shoplite/features/auth/data/user_profile.dart';
+import 'package:shoplite/features/auth/data/auth_failure.dart';
+import 'package:shoplite/features/auth/data/auth_user.dart';
+import 'package:shoplite/features/auth/presentation/auth_owner.dart';
 import 'package:shoplite/features/auth/presentation/auth_provider.dart';
 
-import '../../../helpers/fake_token_store.dart';
+import '../../../helpers/fake_auth_gateway.dart';
 
-class MockAuthRepository extends Mock implements AuthRepository {}
-
-const _tokens = AuthTokens(accessToken: 'A', refreshToken: 'R');
-const _emily = UserProfile(
-  id: 1,
-  username: 'emilys',
-  firstName: 'Emily',
-  lastName: 'Johnson',
-);
-const _noInternet = ApiException(
-  type: ApiErrorType.noConnection,
-  message: 'No internet',
+const _emily = AuthUser(
+  uid: '1',
+  email: 'emily@x.test',
+  displayName: 'Emily Johnson',
 );
 
 void main() {
-  late MockAuthRepository repo;
-  late FakeTokenStore store;
+  late FakeAuthGateway gateway;
   late AuthProvider auth;
 
   setUp(() {
-    repo = MockAuthRepository();
-    store = FakeTokenStore();
-    auth = AuthProvider(repo, store);
+    gateway = FakeAuthGateway();
+    auth = AuthProvider(gateway);
   });
 
-  void stubLoginSuccess() {
-    when(
-      () => repo.login(
-        username: any(named: 'username'),
-        password: any(named: 'password'),
-      ),
-    ).thenAnswer((_) async => const AuthSession(tokens: _tokens, user: _emily));
-  }
+  tearDown(() {
+    auth.dispose();
+    gateway.dispose();
+  });
 
   group('opening the app', () {
-    test(
-      'with no saved token the user is a guest and no profile is requested',
-      () async {
-        await auth.restore();
-
-        expect(auth.status, AuthStatus.signedOut);
-        verifyNever(() => repo.fetchProfile());
-      },
-    );
-
-    test(
-      'with a saved token the user is signed in and the profile loads',
-      () async {
-        await store.write(_tokens);
-        when(() => repo.fetchProfile()).thenAnswer((_) async => _emily);
-
-        await auth.restore();
-
-        expect(auth.status, AuthStatus.signedIn);
-        expect(auth.user!.fullName, 'Emily Johnson');
-      },
-    );
-
-    test('being offline does not sign the user out', () async {
-      await store.write(_tokens);
-      when(() => repo.fetchProfile())
-          .thenAnswer((_) => Future.error(_noInternet));
-
+    test('with no saved session the user is a guest', () async {
       await auth.restore();
 
-      expect(auth.status, AuthStatus.signedIn);
+      expect(auth.status, AuthStatus.signedOut);
       expect(auth.user, isNull);
-      expect(auth.profileError!.type, ApiErrorType.noConnection);
-      expect(await store.read(), isNotNull);
+      expect(auth.userOwner, isNull);
     });
 
-    test('a profile that arrives after sign out is ignored', () async {
-      await store.write(_tokens);
-      final completer = Completer<UserProfile>();
-      when(() => repo.fetchProfile()).thenAnswer((_) => completer.future);
+    test('with a saved session the user is signed in at once', () async {
+      final saved = FakeAuthGateway(signedInAs: _emily);
+      final restored = AuthProvider(saved);
+      addTearDown(() {
+        restored.dispose();
+        saved.dispose();
+      });
 
-      final restoring = auth.restore();
-      await Future<void>.delayed(Duration.zero);
-      await auth.signOut();
-      completer.complete(_emily);
-      await restoring;
+      await restored.restore();
 
-      expect(auth.user, isNull);
-      expect(auth.status, AuthStatus.signedOut);
+      expect(restored.status, AuthStatus.signedIn);
+      expect(restored.user!.fullName, 'Emily Johnson');
+      expect(restored.userId, '1');
+      expect(restored.userOwner, 'user:1');
+    });
+
+    test('calling restore twice listens only once', () async {
+      var notifications = 0;
+      auth.addListener(() => notifications++);
+
+      await auth.restore();
+      await auth.restore();
+      notifications = 0;
+
+      gateway.emit(_emily);
+      await pumpEventQueue();
+
+      expect(notifications, 1);
+      expect(auth.status, AuthStatus.signedIn);
     });
   });
 
   group('signing in', () {
-    test('success saves the tokens and returns no error', () async {
-      stubLoginSuccess();
+    test('success signs the person in and returns no error', () async {
+      await auth.restore();
+      gateway.userToReturn = _emily;
 
-      final error = await auth.signIn('  emilys ', 'pw');
+      final failure = await auth.signInWithEmail('  emily@x.test ', 'pw');
 
-      expect(error, isNull);
+      expect(failure, isNull);
       expect(auth.status, AuthStatus.signedIn);
-      expect(auth.user!.username, 'emilys');
-      expect((await store.read())!.accessToken, 'A');
-
-      verify(() => repo.login(username: 'emilys', password: 'pw')).called(1);
+      expect(auth.user!.fullName, 'Emily Johnson');
+      expect(gateway.lastEmail, 'emily@x.test');
+      expect(gateway.signInCalls, 1);
     });
 
-    test('wrong credentials are returned and nothing is saved', () async {
-      when(
-        () => repo.login(
-          username: any(named: 'username'),
-          password: any(named: 'password'),
-        ),
-      ).thenAnswer(
-        (_) => Future.error(const ApiException.invalidCredentials()),
+    test('wrong credentials are returned and nobody is signed in', () async {
+      await auth.restore();
+      gateway.failNextWith = AuthFailure.fromCode('wrong-password');
+
+      final failure = await auth.signInWithEmail('emily@x.test', 'bad');
+
+      expect(failure!.type, AuthFailureType.invalidCredentials);
+      expect(auth.status, isNot(AuthStatus.signedIn));
+      expect(auth.signingIn, isFalse);
+    });
+
+    test('a second sign in while signed in is ignored', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+
+      final failure = await auth.signInWithEmail('emily@x.test', 'pw');
+
+      expect(failure, isNull);
+      expect(gateway.signInCalls, 1);
+    });
+  });
+
+  group('creating an account', () {
+    test('success signs in and sends the verification email', () async {
+      await auth.restore();
+
+      final failure = await auth.register(
+        email: 'new@x.test',
+        password: 'secret1',
+        name: 'New Person',
       );
 
-      final error = await auth.signIn('emilys', 'bad');
+      expect(failure, isNull);
+      expect(auth.status, AuthStatus.signedIn);
+      expect(auth.user!.fullName, 'New Person');
+      expect(gateway.registerCalls, 1);
+      expect(gateway.verificationCalls, 1);
+    });
 
-      expect(error!.type, ApiErrorType.invalidCredentials);
-      expect(auth.status, isNot(AuthStatus.signedIn));
-      expect(await store.read(), isNull);
-      expect(auth.signingIn, isFalse);
+    test(
+      'an email that is already used is returned, nothing is sent',
+      () async {
+        await auth.restore();
+        gateway.failNextWith = AuthFailure.fromCode('email-already-in-use');
+
+        final failure = await auth.register(
+          email: 'emily@x.test',
+          password: 'secret1',
+        );
+
+        expect(failure!.type, AuthFailureType.emailAlreadyInUse);
+        expect(auth.status, isNot(AuthStatus.signedIn));
+        expect(gateway.verificationCalls, 0);
+      },
+    );
+
+    test('a failed verification email does not undo the sign up', () async {
+      await auth.restore();
+      gateway.failVerificationWith = AuthFailure.fromCode(
+        'network-request-failed',
+      );
+
+      final failure = await auth.register(
+        email: 'new@x.test',
+        password: 'secret1',
+      );
+
+      expect(failure, isNull);
+      expect(auth.status, AuthStatus.signedIn);
+      expect(gateway.verificationCalls, 1);
+    });
+  });
+
+  group('password reset', () {
+    test('asks Firebase to send the email', () async {
+      await auth.restore();
+
+      final failure = await auth.sendPasswordReset(' emily@x.test ');
+
+      expect(failure, isNull);
+      expect(gateway.resetCalls, 1);
+      expect(gateway.lastEmail, 'emily@x.test');
+    });
+
+    test('a failure is returned to the screen', () async {
+      await auth.restore();
+      gateway.failNextWith = AuthFailure.fromCode('invalid-email');
+
+      final failure = await auth.sendPasswordReset('nope');
+
+      expect(failure!.type, AuthFailureType.invalidEmail);
     });
   });
 
   group('signing out and losing the session', () {
-    test('sign out clears the tokens and the user', () async {
-      stubLoginSuccess();
-      await auth.signIn('emilys', 'pw');
+    test('sign out clears the user and shows no notice', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
 
       await auth.signOut();
 
       expect(auth.status, AuthStatus.signedOut);
       expect(auth.user, isNull);
-      expect(await store.read(), isNull);
+      expect(auth.notice, isNull);
+      expect(gateway.signOutCalls, 1);
     });
 
-    test(
-      'an expired session shows a notice once and signs the user out',
-      () async {
-        stubLoginSuccess();
-        await auth.signIn('emilys', 'pw');
+    test('Firebase ending the session shows a notice once', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
 
-        auth.handleSessionExpired();
-        expect(auth.status, AuthStatus.signedOut);
-        expect(auth.notice, AuthProvider.sessionEndedNotice);
+      gateway.serverSignsOut();
+      await pumpEventQueue();
 
-        auth.handleSessionExpired();
-        expect(auth.notice, AuthProvider.sessionEndedNotice);
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.notice, AuthProvider.sessionEndedNotice);
 
-        auth.dismissNotice();
-        expect(auth.notice, isNull);
-      },
-    );
+      auth.dismissNotice();
+      expect(auth.notice, isNull);
+    });
 
     test('signing in again clears an old session notice', () async {
-      stubLoginSuccess();
-      await auth.signIn('emilys', 'pw');
-      auth.handleSessionExpired();
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+      gateway.serverSignsOut();
+      await pumpEventQueue();
+      expect(auth.notice, isNotNull);
 
-      await auth.signIn('emilys', 'pw');
+      await auth.signInWithEmail('emily@x.test', 'pw');
 
       expect(auth.notice, isNull);
       expect(auth.status, AuthStatus.signedIn);
     });
+
+    test('a profile reload that finishes after sign out is ignored', () async {
+      await auth.restore();
+      gateway.userToReturn = _emily;
+      await auth.signInWithEmail('emily@x.test', 'pw');
+
+      final hold = Completer<void>();
+      gateway.holdReload = hold;
+      final reloading = auth.loadProfile();
+      await pumpEventQueue();
+
+      await auth.signOut();
+      hold.complete();
+      await reloading;
+
+      expect(auth.user, isNull);
+      expect(auth.status, AuthStatus.signedOut);
+    });
   });
 
-  group('remembering who is signed in', () {
-    test('the user id is saved at sign in and survives a restart', () async {
-      stubLoginSuccess();
-      await auth.signIn('emilys', 'pw');
-      expect(auth.userId, 1);
-      expect(await store.readUserId(), 1);
-
-      when(() => repo.fetchProfile()).thenAnswer((_) async => _emily);
-      final restarted = AuthProvider(repo, store);
-      await restarted.restore();
-      expect(restarted.userId, 1);
-    });
-
-    test('a missing id is filled in once the profile loads', () async {
-      await store.write(_tokens);
-      when(() => repo.fetchProfile()).thenAnswer((_) async => _emily);
-
+  group('who is signed in', () {
+    test('the id is the Firebase uid and the owner is built from it', () async {
       await auth.restore();
+      gateway.userToReturn = _emily;
+      await auth.signInWithEmail('emily@x.test', 'pw');
 
-      expect(auth.userId, 1);
-      expect(await store.readUserId(), 1);
+      expect(auth.userId, '1');
+      expect(auth.userOwner, 'user:1');
     });
 
     test('signing out forgets the id', () async {
-      stubLoginSuccess();
-      await auth.signIn('emilys', 'pw');
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
 
       await auth.signOut();
 
       expect(auth.userId, isNull);
-      expect(await store.readUserId(), isNull);
+      expect(auth.userOwner, isNull);
     });
+
+    test(
+      'a verified email reaches the screen without signing in again',
+      () async {
+        await auth.restore();
+        await auth.signInWithEmail('emily@x.test', 'pw');
+        expect(auth.user!.emailVerified, isFalse);
+
+        gateway.emit(
+          const AuthUser(
+            uid: '1',
+            email: 'emily@x.test',
+            displayName: 'Test User',
+            emailVerified: true,
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(auth.user!.emailVerified, isTrue);
+      },
+    );
   });
 }

@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
-import 'package:shoplite/core/network/api_exception.dart';
-import 'package:shoplite/core/storage/token_store.dart';
-import 'package:shoplite/features/auth/data/auth_session.dart';
+import 'package:shoplite/features/auth/data/auth_failure.dart';
 import 'package:shoplite/features/auth/presentation/auth_provider.dart';
 import 'package:shoplite/features/auth/presentation/login_screen.dart';
 
@@ -57,23 +54,14 @@ Future<_Opened> _open(WidgetTester tester) async {
   return _Opened(rig, outcome);
 }
 
-String _fieldText(WidgetTester tester, int index) => tester
-    .widget<TextFormField>(find.byType(TextFormField).at(index))
-    .controller!
-    .text;
-
 void main() {
-  testWidgets(
-    'it says why you are being asked to sign in and offers the demo account',
-    (tester) async {
-      await _open(tester);
+  testWidgets('it says why you are being asked to sign in', (tester) async {
+    await _open(tester);
 
-      expect(find.text('Welcome back'), findsOneWidget);
-      expect(find.text('Sign in to check out.'), findsOneWidget);
-      expect(find.text('Fill in demo account'), findsOneWidget);
-      expect(find.text('Continue browsing'), findsOneWidget);
-    },
-  );
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Sign in to check out.'), findsOneWidget);
+    expect(find.text('Continue browsing'), findsOneWidget);
+  });
 
   testWidgets('submitting empty fields shows what is missing', (tester) async {
     await _open(tester);
@@ -81,26 +69,21 @@ void main() {
     await tester.tap(find.text('Sign in'));
     await tester.pump();
 
-    expect(find.text('Enter your username'), findsOneWidget);
+    expect(find.text('Enter your email'), findsOneWidget);
     expect(find.text('Enter your password'), findsOneWidget);
   });
 
-  testWidgets(
-    'the demo account button fills both fields and clears old errors',
-    (tester) async {
-      await _open(tester);
-      await tester.tap(find.text('Sign in'));
-      await tester.pump();
-      expect(find.text('Enter your username'), findsOneWidget);
+  testWidgets('an email that is not an email is rejected', (tester) async {
+    final env = await _open(tester);
 
-      await tester.tap(find.text('Fill in demo account'));
-      await tester.pump();
+    await tester.enterText(find.byType(TextFormField).at(0), 'not-an-email');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
+    await tester.tap(find.text('Sign in'));
+    await tester.pump();
 
-      expect(_fieldText(tester, 0), 'emilys');
-      expect(_fieldText(tester, 1), 'emilyspass');
-      expect(find.text('Enter your username'), findsNothing);
-    },
-  );
+    expect(find.text('Enter a valid email address'), findsOneWidget);
+    expect(env.rig.gateway.signInCalls, 0);
+  });
 
   testWidgets('the password is hidden until you ask to see it', (tester) async {
     await _open(tester);
@@ -129,21 +112,14 @@ void main() {
     tester,
   ) async {
     final env = await _open(tester);
-    when(
-      () => env.rig.repo.login(
-        username: any(named: 'username'),
-        password: any(named: 'password'),
-      ),
-    ).thenAnswer(
-      (_) => Future<AuthSession>.error(const ApiException.invalidCredentials()),
-    );
+    env.rig.gateway.failNextWith = AuthFailure.fromCode('wrong-password');
 
-    await tester.enterText(find.byType(TextFormField).at(0), 'emilys');
+    await tester.enterText(find.byType(TextFormField).at(0), 'emily@x.test');
     await tester.enterText(find.byType(TextFormField).at(1), 'wrong');
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Incorrect username or password.'), findsOneWidget);
+    expect(find.text('Incorrect email or password.'), findsOneWidget);
     expect(env.outcome.popped, isFalse);
     expect(env.rig.auth.isSignedIn, isFalse);
     expect(find.text('Sign in'), findsOneWidget);
@@ -153,20 +129,9 @@ void main() {
     'a good sign in closes the screen with true and signs the person in',
     (tester) async {
       final env = await _open(tester);
-      when(
-        () => env.rig.repo.login(
-          username: any(named: 'username'),
-          password: any(named: 'password'),
-        ),
-      ).thenAnswer(
-        (_) async => AuthSession(
-          tokens: const AuthTokens(accessToken: 'A', refreshToken: 'R'),
-          user: testUser,
-        ),
-      );
 
-      await tester.tap(find.text('Fill in demo account'));
-      await tester.pump();
+      await tester.enterText(find.byType(TextFormField).at(0), 'emily@x.test');
+      await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
       await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
