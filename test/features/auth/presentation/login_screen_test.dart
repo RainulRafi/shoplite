@@ -155,6 +155,48 @@ void main() {
     expect(browsing.outcome.value, isFalse);
   });
 
+  testWidgets(
+    '"Forgot password?" opens the reset screen with the typed email',
+    (tester) async {
+      await _open(tester);
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'emily@x.test');
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reset your password'), findsOneWidget);
+      expect(find.text('emily@x.test'), findsOneWidget);
+    },
+  );
+
+  testWidgets('"Create account" opens the sign up screen', (tester) async {
+    await _open(tester);
+
+    await tester.tap(find.text('Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your account'), findsOneWidget);
+  });
+
+  testWidgets(
+    'creating an account from here closes the login screen with true',
+    (tester) async {
+      final env = await _open(tester);
+
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).at(0), 'New Person');
+      await tester.enterText(find.byType(TextFormField).at(1), 'new@x.test');
+      await tester.enterText(find.byType(TextFormField).at(2), 'secret1');
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+
+      expect(env.outcome.popped, isTrue);
+      expect(env.outcome.value, isTrue);
+      expect(env.rig.auth.isSignedIn, isTrue);
+    },
+  );
+
   testWidgets('the login screen meets the accessibility guidelines', (
     tester,
   ) async {

@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/config/app_info.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_input.dart';
 import 'auth_provider.dart';
-
-final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+import 'auth_widgets.dart';
+import 'forgot_password_screen.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   final String? reason;
@@ -61,254 +61,152 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  void _openForgotPassword() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ForgotPasswordScreen(initialEmail: _email.text.trim()),
+      ),
+    );
+  }
+
+  Future<void> _openRegister() async {
+    final created = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const RegisterScreen()));
+    if (created == true && mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
 
-    return PopScope(
-      canPop: !_submitting,
-      child: Scaffold(
-        backgroundColor: c.bg,
-        body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        tooltip: 'Close',
-                        icon: Icon(Icons.close, color: c.ink),
-                        onPressed: _submitting
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
+    return AuthPage(
+      busy: _submitting,
+      closeResult: false,
+      children: [
+        AuthHeading(
+          title: 'Welcome back',
+          subtitle: widget.reason ?? 'Sign in to continue.',
+        ),
 
-                    Row(
-                      children: [
-                        ExcludeSemantics(
-                          child: Container(
-                            width: 44,
-                            height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: c.accent,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              'S',
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                color: c.onAccent,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          AppInfo.name,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: c.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 36),
-
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Welcome back',
-                        style: TextStyle(
-                          fontSize: 30,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800,
-                          color: c.ink,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.reason ?? 'Sign in to continue.',
-                      style: TextStyle(
-                        fontSize: 15,
-                        height: 1.4,
-                        color: c.muted,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-
-                    AutofillGroup(
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            const FieldLabel('Email'),
-                            TextFormField(
-                              controller: _email,
-                              enabled: !_submitting,
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.email],
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              style: TextStyle(color: c.ink, fontSize: 16),
-                              decoration: appInputDecoration(
-                                context,
-                                hint: 'you@example.com',
-                              ),
-                              validator: (v) {
-                                final value = (v ?? '').trim();
-                                if (value.isEmpty) return 'Enter your email';
-                                if (!_emailPattern.hasMatch(value)) {
-                                  return 'Enter a valid email address';
-                                }
-                                return null;
-                              },
-                              onFieldSubmitted: (_) =>
-                                  _passwordFocus.requestFocus(),
-                            ),
-                            const SizedBox(height: 18),
-
-                            const FieldLabel('Password'),
-                            TextFormField(
-                              controller: _password,
-                              focusNode: _passwordFocus,
-                              enabled: !_submitting,
-                              obscureText: _obscure,
-                              textInputAction: TextInputAction.done,
-                              autofillHints: const [AutofillHints.password],
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              style: TextStyle(color: c.ink, fontSize: 16),
-                              decoration: appInputDecoration(
-                                context,
-                                hint: 'Your password',
-                                suffix: IconButton(
-                                  tooltip: _obscure
-                                      ? 'Show password'
-                                      : 'Hide password',
-                                  icon: Icon(
-                                    _obscure
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    color: c.subtle,
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => _obscure = !_obscure),
-                                ),
-                              ),
-                              validator: (v) => (v ?? '').isEmpty
-                                  ? 'Enter your password'
-                                  : null,
-                              onFieldSubmitted: (_) => _submit(),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: _error == null
-                          ? const SizedBox(height: 20)
-                          : Padding(
-                              padding: const EdgeInsets.only(
-                                top: 16,
-                                bottom: 4,
-                              ),
-                              child: Semantics(
-                                liveRegion: true,
-                                child: Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(color: c.danger),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    _error!,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      height: 1.4,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.danger,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    FilledButton(
-                      onPressed: _submitting ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: c.accent,
-                        foregroundColor: c.onAccent,
-
-                        disabledBackgroundColor: c.accent,
-                        disabledForegroundColor: c.onAccent,
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16,
-                        ),
-                      ),
-                      child: _submitting
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: c.onAccent,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                const Text('Signing in...'),
-                              ],
-                            )
-                          : const Text('Sign in'),
-                    ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      onPressed: _submitting
-                          ? null
-                          : () => Navigator.of(context).pop(false),
-                      style: TextButton.styleFrom(
-                        foregroundColor: c.accentFg,
-                        minimumSize: const Size.fromHeight(48),
-                        textStyle: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
-                      child: const Text('Continue browsing'),
-                    ),
-                  ],
+        AutofillGroup(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const FieldLabel('Email'),
+                TextFormField(
+                  controller: _email,
+                  enabled: !_submitting,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autofillHints: const [AutofillHints.email],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: TextStyle(color: c.ink, fontSize: 16),
+                  decoration: appInputDecoration(
+                    context,
+                    hint: 'you@example.com',
+                  ),
+                  validator: validateEmail,
+                  onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                 ),
-              ),
+                const SizedBox(height: 18),
+
+                const FieldLabel('Password'),
+                TextFormField(
+                  controller: _password,
+                  focusNode: _passwordFocus,
+                  enabled: !_submitting,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.password],
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: TextStyle(color: c.ink, fontSize: 16),
+                  decoration: appInputDecoration(
+                    context,
+                    hint: 'Your password',
+                    suffix: IconButton(
+                      tooltip: _obscure ? 'Show password' : 'Hide password',
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: c.subtle,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                  validator: (v) =>
+                      (v ?? '').isEmpty ? 'Enter your password' : null,
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+              ],
             ),
           ),
         ),
-      ),
+
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _submitting ? null : _openForgotPassword,
+            style: TextButton.styleFrom(
+              foregroundColor: c.accentFg,
+              minimumSize: const Size(48, 48),
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+            child: const Text('Forgot password?'),
+          ),
+        ),
+
+        AuthErrorBox(message: _error),
+        const SizedBox(height: 8),
+
+        AuthSubmitButton(
+          label: 'Sign in',
+          busyLabel: 'Signing in...',
+          busy: _submitting,
+          onPressed: _submit,
+        ),
+        const SizedBox(height: 12),
+
+        OutlinedButton(
+          onPressed: _submitting ? null : _openRegister,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: c.ink,
+            side: BorderSide(color: c.border),
+            minimumSize: const Size.fromHeight(52),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 16,
+            ),
+          ),
+          child: const Text('Create account'),
+        ),
+        const SizedBox(height: 4),
+
+        TextButton(
+          onPressed: _submitting
+              ? null
+              : () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            foregroundColor: c.accentFg,
+            minimumSize: const Size.fromHeight(48),
+            textStyle: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+            ),
+          ),
+          child: const Text('Continue browsing'),
+        ),
+      ],
     );
   }
 }
