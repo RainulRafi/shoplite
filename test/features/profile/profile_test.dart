@@ -70,7 +70,7 @@ void main() {
         expect(profile.effective!.fullName, 'Emi');
         expect(profile.effective!.phone, '01712345678');
         expect(profile.effective!.email, 'emily@x.test');
-        expect(profile.effective!.username, 'emilys');
+        expect(profile.effective!.username, 'emily');
       },
     );
 

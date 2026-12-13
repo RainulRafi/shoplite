@@ -1,136 +1,193 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-import '../../../core/network/api_exception.dart';
-import '../../../core/storage/token_store.dart';
-import '../data/auth_repository.dart';
+import '../data/auth_failure.dart';
+import '../data/auth_gateway.dart';
+import '../data/auth_user.dart';
 import '../data/user_profile.dart';
 
 enum AuthStatus { unknown, signedOut, signedIn }
 
 class AuthProvider extends ChangeNotifier {
-  final AuthRepository _repository;
-  final TokenStore _store;
+  final AuthGateway _gateway;
 
-  AuthProvider(this._repository, this._store);
+  AuthProvider(this._gateway);
 
   static const String sessionEndedNotice =
       'Your session ended. Please sign in again.';
 
   AuthStatus _status = AuthStatus.unknown;
   UserProfile? _user;
-
-  int? _userId;
-
+  bool _busy = false;
   bool _profileLoading = false;
-  ApiException? _profileError;
-  bool _signingIn = false;
+  AuthFailure? _profileError;
   String? _notice;
+  bool _disposed = false;
 
   int _session = 0;
+
+  StreamSubscription<AuthUser?>? _subscription;
+  Future<void>? _restoring;
 
   AuthStatus get status => _status;
   bool get isSignedIn => _status == AuthStatus.signedIn;
   UserProfile? get user => _user;
-  int? get userId => _userId;
+  String? get userId => isSignedIn ? _user?.id : null;
   bool get profileLoading => _profileLoading;
-  ApiException? get profileError => _profileError;
-  bool get signingIn => _signingIn;
+  AuthFailure? get profileError => _profileError;
+  bool get signingIn => _busy;
   String? get notice => _notice;
 
-  Future<void> restore() async {
-    final tokens = await _store.read();
-    if (tokens == null) {
-      _status = AuthStatus.signedOut;
-      notifyListeners();
-      return;
-    }
-    _userId = await _store.readUserId();
-    _status = AuthStatus.signedIn;
-    notifyListeners();
-    await loadProfile();
+  Future<void> restore() => _restoring ??= _startListening();
+
+  Future<void> _startListening() {
+    final firstEvent = Completer<void>();
+    _subscription = _gateway.userChanges().listen(
+      (authUser) {
+        _onUser(authUser);
+        if (!firstEvent.isCompleted) firstEvent.complete();
+      },
+      onError: (Object error) {
+        if (kDebugMode) debugPrint('Auth stream error: $error');
+
+        if (_status == AuthStatus.unknown) {
+          _status = AuthStatus.signedOut;
+          _notify();
+        }
+        if (!firstEvent.isCompleted) firstEvent.complete();
+      },
+    );
+    return firstEvent.future;
   }
 
-  Future<ApiException?> signIn(String username, String password) async {
-    if (_signingIn || isSignedIn) return null;
-    _signingIn = true;
-    notifyListeners();
-
-    try {
-      final session = await _repository.login(
-        username: username.trim(),
-        password: password,
-      );
-      await _store.write(session.tokens);
-      await _store.writeUserId(session.user.id);
-      _session++;
-      _user = session.user;
-      _userId = session.user.id;
+  void _onUser(AuthUser? authUser) {
+    if (authUser == null) {
+      final lostSession = _status == AuthStatus.signedIn;
+      _clearSession();
+      if (lostSession) _notice = sessionEndedNotice;
+      _status = AuthStatus.signedOut;
+    } else {
+      final profile = UserProfile.fromAuthUser(authUser);
+      if (profile.id != _user?.id) _session++;
+      _user = profile;
       _profileError = null;
-      _profileLoading = false;
       _notice = null;
       _status = AuthStatus.signedIn;
+    }
+    _notify();
+  }
+
+  void _clearSession() {
+    _session++;
+    _user = null;
+    _profileError = null;
+    _profileLoading = false;
+  }
+
+  Future<AuthFailure?> signInWithEmail(String email, String password) {
+    return _run(() async {
+      final user = await _gateway.signInWithEmail(
+        email: email,
+        password: password,
+      );
+      _onUser(user);
+    });
+  }
+
+  Future<AuthFailure?> register({
+    required String email,
+    required String password,
+    String name = '',
+  }) {
+    return _run(() async {
+      final user = await _gateway.registerWithEmail(
+        email: email,
+        password: password,
+        displayName: name,
+      );
+      _onUser(user);
+
+      try {
+        await _gateway.sendEmailVerification();
+      } on AuthFailure catch (e) {
+        if (kDebugMode) debugPrint('Could not send the verification email: $e');
+      }
+    });
+  }
+
+  Future<AuthFailure?> sendPasswordReset(String email) {
+    return _run(
+      () => _gateway.sendPasswordReset(email),
+      requireSignedOut: false,
+    );
+  }
+
+  Future<AuthFailure?> _run(
+    Future<void> Function() action, {
+    bool requireSignedOut = true,
+  }) async {
+    if (_busy || (requireSignedOut && isSignedIn)) return null;
+    _busy = true;
+    _notify();
+    try {
+      await action();
       return null;
-    } on ApiException catch (e) {
+    } on AuthFailure catch (e) {
       return e;
     } finally {
-      _signingIn = false;
-      notifyListeners();
+      _busy = false;
+      _notify();
     }
   }
 
   Future<void> loadProfile() async {
-    if (_status != AuthStatus.signedIn || _profileLoading) return;
+    if (!isSignedIn || _profileLoading) return;
 
     final session = _session;
     _profileLoading = true;
     _profileError = null;
-    notifyListeners();
+    _notify();
 
     try {
-      final user = await _repository.fetchProfile();
-      if (session == _session) {
-        _user = user;
-
-        if (_userId != user.id) {
-          _userId = user.id;
-          await _store.writeUserId(user.id);
-        }
+      final reloaded = await _gateway.reloadUser();
+      if (session == _session && reloaded != null) {
+        _user = UserProfile.fromAuthUser(reloaded);
       }
-    } on ApiException catch (e) {
+    } on AuthFailure catch (e) {
       if (session == _session) _profileError = e;
     } finally {
       if (session == _session) _profileLoading = false;
-      notifyListeners();
+      _notify();
     }
   }
 
   Future<void> signOut() async {
-    _session++;
-    _user = null;
-    _userId = null;
-    _profileError = null;
-    _profileLoading = false;
+    _clearSession();
     _notice = null;
     _status = AuthStatus.signedOut;
-    notifyListeners();
-    await _store.clear();
-  }
-
-  void handleSessionExpired() {
-    if (_status != AuthStatus.signedIn) return;
-    _session++;
-    _user = null;
-    _userId = null;
-    _profileError = null;
-    _profileLoading = false;
-    _notice = sessionEndedNotice;
-    _status = AuthStatus.signedOut;
-    notifyListeners();
+    _notify();
+    try {
+      await _gateway.signOut();
+    } on AuthFailure catch (e) {
+      if (kDebugMode) debugPrint('Sign out failed: $e');
+    }
   }
 
   void dismissNotice() {
     if (_notice == null) return;
     _notice = null;
-    notifyListeners();
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(_subscription?.cancel());
+    super.dispose();
   }
 }

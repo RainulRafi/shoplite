@@ -1,27 +1,22 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mocktail/mocktail.dart';
 import 'package:shoplite/core/money/money.dart';
-import 'package:shoplite/core/storage/token_store.dart';
-import 'package:shoplite/features/auth/data/auth_repository.dart';
-import 'package:shoplite/features/auth/data/auth_session.dart';
-import 'package:shoplite/features/auth/data/user_profile.dart';
+import 'package:shoplite/features/auth/data/auth_user.dart';
 import 'package:shoplite/features/auth/presentation/auth_provider.dart';
 import 'package:shoplite/features/cart/data/cart_repository.dart';
 import 'package:shoplite/features/cart/domain/cart_item.dart';
 import 'package:shoplite/features/cart/presentation/cart_provider.dart';
 import 'package:shoplite/features/products/data/product.dart';
 
+import '../../../helpers/fake_auth_gateway.dart';
 import '../../../helpers/fake_cart_repository.dart';
-import '../../../helpers/fake_token_store.dart';
 
 import 'package:shoplite/features/cart/domain/cart_reconcile.dart';
 
-class MockAuthRepository extends Mock implements AuthRepository {}
-
-const _tokens = AuthTokens(accessToken: 'A', refreshToken: 'R');
-const _emily = UserProfile(id: 1, username: 'emilys');
+const _emily = AuthUser(
+  uid: '1',
+  email: 'emily@x.test',
+  displayName: 'Emily Johnson',
+);
 
 Product _p(int id, {double price = 10, double discount = 0, int stock = 5}) =>
     Product(
@@ -47,27 +42,21 @@ CartItem _item(int id, {int qty = 1}) => CartItem(
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 5));
 
 void main() {
-  late MockAuthRepository authRepo;
+  late FakeAuthGateway gateway;
   late FakeCartRepository repo;
   late AuthProvider auth;
   late CartProvider cart;
 
   setUp(() {
-    authRepo = MockAuthRepository();
+    gateway = FakeAuthGateway();
     repo = FakeCartRepository();
-    auth = AuthProvider(authRepo, FakeTokenStore());
-
-    when(
-      () => authRepo.login(
-        username: any(named: 'username'),
-        password: any(named: 'password'),
-      ),
-    ).thenAnswer((_) async => const AuthSession(tokens: _tokens, user: _emily));
+    auth = AuthProvider(gateway);
   });
 
   tearDown(() {
     cart.dispose();
     auth.dispose();
+    gateway.dispose();
   });
 
   Future<void> startAsGuest() async {
@@ -217,7 +206,7 @@ void main() {
       cart.addProduct(_p(2));
       await settle();
 
-      await auth.signIn('emilys', 'pw');
+      await auth.signInWithEmail('emily@x.test', 'pw');
       await settle();
 
       expect(cart.items.map((i) => i.productId).toSet(), {1, 2});
@@ -231,7 +220,7 @@ void main() {
         await startAsGuest();
         cart.addProduct(_p(1));
         await settle();
-        await auth.signIn('emilys', 'pw');
+        await auth.signInWithEmail('emily@x.test', 'pw');
         await settle();
 
         await auth.signOut();
@@ -239,9 +228,9 @@ void main() {
         expect(cart.isEmpty, isTrue);
         expect(repo.lines['user:1']!.length, 1);
 
-        await auth.signIn('emilys', 'pw');
+        await auth.signInWithEmail('emily@x.test', 'pw');
         await settle();
-        expect(cart.items.length, 1); // ফিরে এলে আবার পাওয়া যায়
+        expect(cart.items.length, 1);
       },
     );
 
@@ -249,9 +238,10 @@ void main() {
       repo.lines[guestOwner] = {9: _item(9)};
       repo.lines['user:1'] = {1: _item(1)};
 
-      when(() => authRepo.fetchProfile()).thenAnswer((_) async => _emily);
       auth.dispose();
-      auth = AuthProvider(authRepo, FakeTokenStore(_tokens, 1));
+      gateway.dispose();
+      gateway = FakeAuthGateway(signedInAs: _emily);
+      auth = AuthProvider(gateway);
       await auth.restore();
       cart = CartProvider(repo, auth);
       await settle();
@@ -260,22 +250,21 @@ void main() {
       expect(repo.lines[guestOwner], isNotNull);
     });
 
-    test('while the user is unknown the cart waits instead of showing the guest cart', () async {
-      final completer = Completer<UserProfile>();
-      when(() => authRepo.fetchProfile()).thenAnswer((_) => completer.future);
+    test('until Firebase answers, the cart waits instead of showing the guest cart', () async {
       auth.dispose();
-      auth = AuthProvider(authRepo, FakeTokenStore(_tokens)); // id রাখা নেই
+      gateway.dispose();
+      gateway = FakeAuthGateway(signedInAs: _emily);
+      auth = AuthProvider(gateway);
 
-      final restoring = auth.restore();
       cart = CartProvider(repo, auth);
       await settle();
 
+      expect(auth.status, AuthStatus.unknown);
       expect(cart.status, CartStatus.loading);
       expect(cart.addProduct(_p(1)), AddToCartResult.notReady);
 
       repo.lines['user:1'] = {1: _item(1)};
-      completer.complete(_emily);
-      await restoring;
+      await auth.restore();
       await settle();
 
       expect(cart.status, CartStatus.ready);

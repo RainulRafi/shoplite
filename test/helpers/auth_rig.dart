@@ -1,16 +1,13 @@
-import 'package:mocktail/mocktail.dart';
-import 'package:shoplite/core/storage/token_store.dart';
-import 'package:shoplite/features/auth/data/auth_repository.dart';
-import 'package:shoplite/features/auth/data/auth_session.dart';
+import 'dart:async';
+
+import 'package:shoplite/features/auth/data/auth_user.dart';
 import 'package:shoplite/features/auth/data/user_profile.dart';
 import 'package:shoplite/features/auth/presentation/auth_provider.dart';
 
-import 'fake_token_store.dart';
-
-class MockAuthRepository extends Mock implements AuthRepository {}
+import 'fake_auth_gateway.dart';
 
 const testUser = UserProfile(
-  id: 1,
+  id: '1',
   username: 'emilys',
   firstName: 'Emily',
   lastName: 'Johnson',
@@ -18,35 +15,33 @@ const testUser = UserProfile(
 );
 
 const testUser2 = UserProfile(
-  id: 2,
+  id: '2',
   username: 'michaelw',
   firstName: 'Michael',
   lastName: 'Williams',
 );
 
 class AuthRig {
-  AuthRig() {
-    when(() => repo.fetchProfile()).thenAnswer((_) async => testUser);
-  }
+  AuthRig({AuthUser? signedInAs})
+    : gateway = FakeAuthGateway(signedInAs: signedInAs);
 
-  final MockAuthRepository repo = MockAuthRepository();
-  final FakeTokenStore store = FakeTokenStore();
-  late final AuthProvider auth = AuthProvider(repo, store);
+  final FakeAuthGateway gateway;
+  late final AuthProvider auth = AuthProvider(gateway);
 
   Future<void> signIn([UserProfile user = testUser]) async {
-    when(
-      () => repo.login(
-        username: any(named: 'username'),
-        password: any(named: 'password'),
-      ),
-    ).thenAnswer(
-      (_) async => AuthSession(
-        tokens: const AuthTokens(accessToken: 'A', refreshToken: 'R'),
-        user: user,
-      ),
+    final email = user.email.isNotEmpty
+        ? user.email
+        : '${user.username}@x.test';
+    gateway.userToReturn = AuthUser(
+      uid: user.id,
+      email: email,
+      displayName: '${user.firstName} ${user.lastName}'.trim(),
     );
-    await auth.signIn(user.username, 'pw');
+    await auth.signInWithEmail(email, 'pw');
   }
 
-  void dispose() => auth.dispose();
+  void dispose() {
+    auth.dispose();
+    unawaited(gateway.dispose());
+  }
 }

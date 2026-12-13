@@ -1,33 +1,8 @@
-import 'package:shoplite/core/storage/token_store.dart';
-import 'package:shoplite/features/auth/data/auth_repository.dart';
-import 'package:shoplite/features/auth/data/auth_session.dart';
-import 'package:shoplite/features/auth/data/user_profile.dart';
 import 'package:shoplite/features/products/data/product.dart';
 import 'package:shoplite/features/products/data/product_category.dart';
 import 'package:shoplite/features/products/data/product_page.dart';
 import 'package:shoplite/features/products/data/product_repository.dart';
 import 'package:shoplite/features/products/data/product_review.dart';
-
-const testTokens = AuthTokens(accessToken: 'A', refreshToken: 'R');
-
-const _user = UserProfile(
-  id: 1,
-  username: 'emilys',
-  firstName: 'Emily',
-  lastName: 'Johnson',
-  email: 'emily@x.test',
-);
-
-class FakeAuthRepository implements AuthRepository {
-  @override
-  Future<AuthSession> login({
-    required String username,
-    required String password,
-  }) async => const AuthSession(tokens: testTokens, user: _user);
-
-  @override
-  Future<UserProfile> fetchProfile() async => _user;
-}
 
 class FakeBackend implements ProductRepository {
   final List<Product> products = [

@@ -7,13 +7,12 @@ import 'package:provider/provider.dart';
 
 import 'core/database/app_database.dart';
 import 'core/network/api_client.dart';
-import 'core/storage/secure_token_store.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'features/addresses/data/address_repository.dart';
 import 'features/addresses/data/sqlite_address_repository.dart';
 import 'features/addresses/presentation/address_provider.dart';
-import 'features/auth/data/api_auth_repository.dart';
+import 'features/auth/data/firebase_auth_gateway.dart';
 import 'features/auth/presentation/auth_provider.dart';
 import 'features/browsing/data/browsing_repository.dart';
 import 'features/browsing/data/sqlite_browsing_repository.dart';
@@ -83,14 +82,9 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  final tokenStore = SecureTokenStore();
+  final api = ApiClient();
 
-  late final AuthProvider authProvider;
-  final api = ApiClient(
-    tokenStore: tokenStore,
-    onSessionExpired: () => authProvider.handleSessionExpired(),
-  );
-  authProvider = AuthProvider(ApiAuthRepository(api), tokenStore);
+  final authProvider = AuthProvider(FirebaseAuthGateway());
 
   final settings = SettingsProvider(
     SqliteSettingsRepository(() => AppDatabase.instance.database),
