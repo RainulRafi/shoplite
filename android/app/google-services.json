@@ -12,7 +12,20 @@
           "package_name": "com.rainulrafi.shoplite"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1085849177442-0l14dl4t43d64qb6a8diqlq6ugr1iqbd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rainulrafi.shoplite",
+            "certificate_hash": "f70aff794d9ca5f73b9de1984f3c4a7f962fd195"
+          }
+        },
+        {
+          "client_id": "1085849177442-7nc4p15el703jc8c0c6rpahemdnp9n6j.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBRS59Lc6gKHnddglwC5kZXmLOjIZ4r5-o"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1085849177442-7nc4p15el703jc8c0c6rpahemdnp9n6j.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
