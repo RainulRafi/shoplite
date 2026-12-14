@@ -105,6 +105,40 @@ void main() {
     });
   });
 
+  group('signing in with Google', () {
+    test('success signs the person in', () async {
+      await auth.restore();
+      gateway.userToReturn = _emily;
+
+      final failure = await auth.signInWithGoogle();
+
+      expect(failure, isNull);
+      expect(auth.status, AuthStatus.signedIn);
+      expect(auth.user!.fullName, 'Emily Johnson');
+      expect(gateway.googleCalls, 1);
+    });
+
+    test('closing the Google sheet comes back as cancelled', () async {
+      await auth.restore();
+      gateway.failNextWith = AuthFailure.fromCode('canceled');
+
+      final failure = await auth.signInWithGoogle();
+
+      expect(failure!.type, AuthFailureType.cancelled);
+      expect(auth.status, isNot(AuthStatus.signedIn));
+      expect(auth.signingIn, isFalse);
+    });
+
+    test('a failure is returned to the screen', () async {
+      await auth.restore();
+      gateway.failNextWith = AuthFailure.fromCode('network-request-failed');
+
+      final failure = await auth.signInWithGoogle();
+
+      expect(failure!.type, AuthFailureType.noConnection);
+    });
+  });
+
   group('creating an account', () {
     test('success signs in and sends the verification email', () async {
       await auth.restore();
