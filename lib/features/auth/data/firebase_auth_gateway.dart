@@ -1,4 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'auth_failure.dart';
 import 'auth_gateway.dart';
@@ -9,6 +11,17 @@ class FirebaseAuthGateway implements AuthGateway {
 
   FirebaseAuthGateway({FirebaseAuth? auth})
     : _auth = auth ?? FirebaseAuth.instance;
+
+  Future<void>? _googleReady;
+
+  Future<void> _ensureGoogleReady() async {
+    try {
+      await (_googleReady ??= GoogleSignIn.instance.initialize());
+    } catch (_) {
+      _googleReady = null;
+      rethrow;
+    }
+  }
 
   @override
   Stream<AuthUser?> userChanges() => _auth.userChanges().map(_toUser);
@@ -28,6 +41,44 @@ class FirebaseAuthGateway implements AuthGateway {
       );
       return _requireUser(credential.user);
     });
+  }
+
+  @override
+  Future<AuthUser> signInWithGoogle() {
+    return _guard(() async {
+      final account = await _authenticateWithGoogle();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) throw const AuthFailure.unexpected();
+
+      final credential = GoogleAuthProvider.credential(idToken: idToken);
+      final result = await _auth.signInWithCredential(credential);
+      return _requireUser(result.user);
+    });
+  }
+
+  Future<GoogleSignInAccount> _authenticateWithGoogle() async {
+    try {
+      await _ensureGoogleReady();
+      return await GoogleSignIn.instance.authenticate();
+    } on GoogleSignInException catch (e) {
+      throw _googleFailure(e);
+    } catch (e) {
+      if (kDebugMode) debugPrint('Google sign-in setup problem: $e');
+      throw const AuthFailure(
+        AuthFailureType.notEnabled,
+        'Google sign-in is not available right now.',
+      );
+    }
+  }
+
+  AuthFailure _googleFailure(GoogleSignInException e) {
+    if (e.code == GoogleSignInExceptionCode.canceled) {
+      return AuthFailure.fromCode('canceled');
+    }
+    if (kDebugMode) {
+      debugPrint('Google sign-in failed: ${e.code} ${e.description}');
+    }
+    return const AuthFailure.unexpected();
   }
 
   @override
@@ -72,7 +123,17 @@ class FirebaseAuthGateway implements AuthGateway {
   }
 
   @override
-  Future<void> signOut() => _guard(() => _auth.signOut());
+  Future<void> signOut() {
+    return _guard(() async {
+      await _auth.signOut();
+      try {
+        await _ensureGoogleReady();
+        await GoogleSignIn.instance.signOut();
+      } catch (e) {
+        if (kDebugMode) debugPrint('Google sign out skipped: $e');
+      }
+    });
+  }
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {

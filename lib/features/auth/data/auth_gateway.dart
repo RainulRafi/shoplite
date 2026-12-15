@@ -10,6 +10,8 @@ abstract class AuthGateway {
     required String password,
   });
 
+  Future<AuthUser> signInWithGoogle();
+
   Future<AuthUser> registerWithEmail({
     required String email,
     required String password,

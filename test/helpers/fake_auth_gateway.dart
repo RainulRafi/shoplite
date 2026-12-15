@@ -24,6 +24,7 @@ class FakeAuthGateway implements AuthGateway {
   int resetCalls = 0;
   int verificationCalls = 0;
   int signOutCalls = 0;
+  int googleCalls = 0;
   String? lastEmail;
   String? lastPassword;
 
@@ -63,6 +64,21 @@ class FakeAuthGateway implements AuthGateway {
     final user =
         userToReturn ??
         AuthUser(uid: '1', email: email.trim(), displayName: 'Test User');
+    emit(user);
+    return user;
+  }
+
+  @override
+  Future<AuthUser> signInWithGoogle() async {
+    googleCalls++;
+    _failIfAsked();
+    final user =
+        userToReturn ??
+        const AuthUser(
+          uid: '1',
+          email: 'google@x.test',
+          displayName: 'Google User',
+        );
     emit(user);
     return user;
   }

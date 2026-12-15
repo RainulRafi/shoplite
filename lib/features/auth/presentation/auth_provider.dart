@@ -95,6 +95,13 @@ class AuthProvider extends ChangeNotifier {
     });
   }
 
+  Future<AuthFailure?> signInWithGoogle() {
+    return _run(() async {
+      final user = await _gateway.signInWithGoogle();
+      _onUser(user);
+    });
+  }
+
   Future<AuthFailure?> register({
     required String email,
     required String password,
