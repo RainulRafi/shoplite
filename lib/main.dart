@@ -10,7 +10,15 @@ import 'core/network/api_client.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'features/addresses/data/address_repository.dart';
-import 'features/addresses/data/sqlite_address_repository.dart';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'features/addresses/data/firestore_address_repository.dart';
+import 'features/profile/data/firestore_profile_repository.dart';
+import 'features/settings/data/composite_account_data_repository.dart';
+import 'features/settings/data/firestore_account_data_repository.dart';
+import 'features/wishlist/data/firestore_wishlist_repository.dart';
+
 import 'features/addresses/presentation/address_provider.dart';
 import 'features/auth/data/firebase_auth_gateway.dart';
 import 'features/auth/presentation/auth_provider.dart';
@@ -31,7 +39,7 @@ import 'features/products/data/api_product_repository.dart';
 import 'features/products/data/product_repository.dart';
 import 'features/products/presentation/product_list_provider.dart';
 import 'features/profile/data/profile_repository.dart';
-import 'features/profile/data/sqlite_profile_repository.dart';
+
 import 'features/profile/presentation/profile_provider.dart';
 import 'features/reviews/data/reviews_repository.dart';
 import 'features/reviews/data/sqlite_reviews_repository.dart';
@@ -42,7 +50,7 @@ import 'features/settings/data/sqlite_settings_repository.dart';
 import 'features/settings/presentation/settings_provider.dart';
 import 'features/shell/app_shell.dart';
 import 'features/shell/shell_tabs.dart';
-import 'features/wishlist/data/sqlite_wishlist_repository.dart';
+
 import 'features/wishlist/data/wishlist_repository.dart';
 import 'features/wishlist/presentation/wishlist_provider.dart';
 import 'firebase_options.dart';
@@ -86,6 +94,8 @@ Future<void> main() async {
 
   final authProvider = AuthProvider(FirebaseAuthGateway());
 
+  final firestore = FirebaseFirestore.instance;
+
   final settings = SettingsProvider(
     SqliteSettingsRepository(() => AppDatabase.instance.database),
   );
@@ -98,18 +108,19 @@ Future<void> main() async {
       deps: AppDependencies(
         products: ApiProductRepository(api),
         carts: SqliteCartRepository(() => AppDatabase.instance.database),
-        addresses: SqliteAddressRepository(() => AppDatabase.instance.database),
-        wishlist: SqliteWishlistRepository(() => AppDatabase.instance.database),
-        profile: SqliteProfileRepository(() => AppDatabase.instance.database),
+        addresses: FirestoreAddressRepository(firestore),
+        wishlist: FirestoreWishlistRepository(firestore),
+        profile: FirestoreProfileRepository(firestore),
         orders: SqliteOrderRepository(() => AppDatabase.instance.database),
         browsing: SqliteBrowsingRepository(() => AppDatabase.instance.database),
         reviews: SqliteReviewsRepository(() => AppDatabase.instance.database),
         notifications: SqliteNotificationsRepository(
           () => AppDatabase.instance.database,
         ),
-        accountData: SqliteAccountDataRepository(
-          () => AppDatabase.instance.database,
-        ),
+        accountData: CompositeAccountDataRepository([
+          FirestoreAccountDataRepository(firestore),
+          SqliteAccountDataRepository(() => AppDatabase.instance.database),
+        ]),
         auth: authProvider,
         settings: settings,
       ),
