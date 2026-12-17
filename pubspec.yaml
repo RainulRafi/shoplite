@@ -73,7 +73,8 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
- 
+  # assets/images/ ফোল্ডারের সব ফাইল app-এর সাথে বাঁধা হয় (brand_mark.png, আর পরে
+  # google_g.png)। পুরো ফোল্ডার ধরায় নতুন ছবি রাখলে এই ফাইল আর বদলাতে হবে না।
   assets:
     - assets/images/
 
