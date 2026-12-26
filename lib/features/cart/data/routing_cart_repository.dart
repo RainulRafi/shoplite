@@ -4,16 +4,20 @@ import '../domain/cart_item.dart';
 import 'cart_repository.dart';
 import 'firestore_cart_store.dart';
 
+// ============================================
+// Owner দেখে cart-এর পথ বাছে: 'guest' হলে ফোনের SQLite (লগইন লাগে না), 'user:<uid>' হলে
+// Firestore। CartProvider এটাকে আগের মতোই একটা CartRepository হিসেবে দেখে, তাই provider
+// আর screen বদলাতে হয় না।
+// ============================================
 class RoutingCartRepository implements CartRepository {
   final CartRepository _local;
   final FirestoreCartStore _cloud;
 
-  RoutingCartRepository({
-    required CartRepository local,
-    required FirestoreCartStore cloud,
-  }) : _local = local,
-       _cloud = cloud;
+  // `this._local` লিখলে বাইরে থেকে নাম হয় `local:` (আন্ডারস্কোর বাদ), তাই ডাকার জায়গা
+  // আগের মতোই: RoutingCartRepository(local: ..., cloud: ...)
+  RoutingCartRepository({required this._local, required this._cloud});
 
+  // merge একসাথে দুটো চললে সংখ্যা দ্বিগুণ হত। তাই সারিতে একটার পর একটা।
   Future<void> _mergeQueue = Future<void>.value();
 
   bool _isGuest(String ownerId) => ownerId == guestOwner;
@@ -22,6 +26,8 @@ class RoutingCartRepository implements CartRepository {
   Future<List<CartItem>> loadItems(String ownerId) async {
     if (_isGuest(ownerId)) return _local.loadItems(ownerId);
 
+    // আগের merge অফলাইনে ব্যর্থ হয়ে থাকলে guest cart ফোনে পড়ে আছে। এখানে আবার চেষ্টা:
+    // সফল হলে মিশে যায়, ব্যর্থ হলে user-এর Firestore cart-ই দেখাই আর guest cart থাকে।
     try {
       await mergeGuestInto(ownerId);
     } on Exception catch (e) {
