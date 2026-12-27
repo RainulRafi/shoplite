@@ -12,13 +12,20 @@ class FirestoreAccountDataRepository implements AccountDataRepository {
 
   @override
   Future<void> eraseOwner(String ownerId) async {
+    final uid = uidFromOwner(ownerId);
     final user = userDoc(_db, ownerId);
 
     final wishlist = await user.collection('wishlist').get();
+    final orders = await _db
+        .collection('orders')
+        .where('ownerUid', isEqualTo: uid)
+        .get();
+
     final refs = <DocumentReference<Map<String, dynamic>>>[
       for (final d in wishlist.docs) d.reference,
-      user.collection('data').doc('addresses'),
-      user.collection('data').doc('profile'),
+      for (final d in orders.docs) d.reference,
+      for (final name in const ['addresses', 'profile', 'cart', 'counters'])
+        user.collection('data').doc(name),
     ];
 
     for (var i = 0; i < refs.length; i += _batchSize) {
