@@ -33,7 +33,9 @@ import 'features/notifications/data/notifications_repository.dart';
 import 'features/notifications/data/sqlite_notifications_repository.dart';
 import 'features/notifications/presentation/notifications_provider.dart';
 import 'features/orders/data/order_repository.dart';
-import 'features/orders/data/sqlite_order_repository.dart';
+import 'features/cart/data/firestore_cart_store.dart';
+import 'features/cart/data/routing_cart_repository.dart';
+import 'features/orders/data/firestore_order_repository.dart';
 import 'features/orders/presentation/orders_provider.dart';
 import 'features/products/data/api_product_repository.dart';
 import 'features/products/data/product_repository.dart';
@@ -107,11 +109,14 @@ Future<void> main() async {
     ShopLiteApp(
       deps: AppDependencies(
         products: ApiProductRepository(api),
-        carts: SqliteCartRepository(() => AppDatabase.instance.database),
+        carts: RoutingCartRepository(
+          local: SqliteCartRepository(() => AppDatabase.instance.database),
+          cloud: FirestoreCartStore(firestore),
+        ),
         addresses: FirestoreAddressRepository(firestore),
         wishlist: FirestoreWishlistRepository(firestore),
         profile: FirestoreProfileRepository(firestore),
-        orders: SqliteOrderRepository(() => AppDatabase.instance.database),
+        orders: FirestoreOrderRepository(firestore),
         browsing: SqliteBrowsingRepository(() => AppDatabase.instance.database),
         reviews: SqliteReviewsRepository(() => AppDatabase.instance.database),
         notifications: SqliteNotificationsRepository(
