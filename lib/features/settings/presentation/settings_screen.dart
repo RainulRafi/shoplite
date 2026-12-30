@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/config/app_info.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/app_input.dart';
+import '../../auth/data/auth_failure.dart';
 import '../../auth/presentation/auth_owner.dart';
 import '../../auth/presentation/auth_provider.dart';
 import '../data/account_data_repository.dart';
@@ -17,11 +19,16 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _busy = false;
+  String? _busyWith;
 
-  Future<void> _deleteData(String owner) async {
-    final confirmed =
-        await showDialog<bool>(
+  bool get _busy => _busyWith != null;
+
+  Future<bool> _confirm({
+    required String title,
+    required String body,
+    required String action,
+  }) async {
+    return await showDialog<bool>(
           context: context,
           builder: (dialogContext) {
             final c = dialogContext.colors;
@@ -34,7 +41,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 side: BorderSide(color: c.border),
               ),
               title: Text(
-                'Delete my data?',
+                title,
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -42,9 +49,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               content: Text(
-                'This removes your cart, addresses, wishlist, orders, reviews, history '
-                'and profile changes from this phone, then signs you out. It cannot be '
-                'undone. Your account on the demo server is not affected.',
+                body,
                 style: TextStyle(fontSize: 14, height: 1.45, color: c.muted),
               ),
               actions: [
@@ -61,7 +66,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, true),
                   child: Text(
-                    'Delete my data',
+                    action,
                     style: TextStyle(
                       color: c.danger,
                       fontWeight: FontWeight.w600,
@@ -73,6 +78,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           },
         ) ??
         false;
+  }
+
+  Future<void> _deleteData(String owner) async {
+    final confirmed = await _confirm(
+      title: 'Delete my data?',
+      body:
+          'This removes your cart, addresses, wishlist, orders and profile '
+          'changes from your account, and your reviews and history from this '
+          'phone, then signs you out. It cannot be undone. Your sign-in account '
+          'stays, so you can sign in again with an empty profile.',
+      action: 'Delete my data',
+    );
     if (!confirmed || !mounted) return;
 
     final repo = context.read<AccountDataRepository>();
@@ -80,7 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
-    setState(() => _busy = true);
+    setState(() => _busyWith = 'data');
     try {
       await repo.eraseOwner(owner);
       await auth.signOut();
@@ -89,14 +106,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ..clearSnackBars()
         ..showSnackBar(
           const SnackBar(
-            content: Text(
-              'Your data was deleted from this phone and you were signed out.',
-            ),
+            content: Text('Your data was deleted and you were signed out.'),
           ),
         );
     } on Exception catch (e) {
       if (kDebugMode) debugPrint('Could not delete the data: $e');
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busyWith = null);
       messenger
         ..clearSnackBars()
         ..showSnackBar(
@@ -105,6 +120,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
     }
+  }
+
+  Future<AuthFailure?> _confirmIdentity(AuthProvider auth) async {
+    if (auth.usesPassword) {
+      final password = await showDialog<String>(
+        context: context,
+        builder: (_) => const _PasswordDialog(),
+      );
+      if (password == null) {
+        return const AuthFailure(AuthFailureType.cancelled, 'Cancelled');
+      }
+      return auth.reauthenticateWithPassword(password);
+    }
+    if (auth.usesGoogle) return auth.reauthenticateWithGoogle();
+    return null;
+  }
+
+  Future<void> _deleteAccount(String owner) async {
+    final confirmed = await _confirm(
+      title: 'Delete my account?',
+      body:
+          'This permanently deletes your account and everything saved with it: '
+          'your cart, addresses, wishlist, orders, reviews and history. You '
+          'will be signed out and cannot sign in with this account again. It '
+          'cannot be undone.',
+      action: 'Delete my account',
+    );
+    if (!confirmed || !mounted) return;
+
+    final repo = context.read<AccountDataRepository>();
+    final auth = context.read<AuthProvider>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    void say(String text) => messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text)));
+
+    setState(() => _busyWith = 'account');
+
+    final check = await _confirmIdentity(auth);
+    if (!mounted) return;
+    if (check != null) {
+      setState(() => _busyWith = null);
+      if (check.type != AuthFailureType.cancelled) say(check.message);
+      return;
+    }
+
+    try {
+      await repo.eraseOwner(owner);
+    } on Exception catch (e) {
+      if (kDebugMode) debugPrint('Could not delete the data: $e');
+      if (mounted) setState(() => _busyWith = null);
+      say('Could not delete your account. Nothing was changed.');
+      return;
+    }
+
+    final failure = await auth.deleteAccount();
+    if (failure != null) {
+      if (mounted) setState(() => _busyWith = null);
+      say(
+        'Your data was deleted, but the account was not. Please try again. '
+        '${failure.message}',
+      );
+      return;
+    }
+
+    navigator.pop();
+    say('Your account and all its data were deleted.');
   }
 
   @override
@@ -119,6 +203,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
       selected: settings.themeMode == mode,
       onTap: () => context.read<SettingsProvider>().setThemeMode(mode),
     );
+
+    OutlinedButton dangerButton({
+      required String label,
+      required VoidCallback? onPressed,
+    }) {
+      return OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.danger,
+          side: BorderSide(color: c.border),
+          minimumSize: const Size.fromHeight(48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        ),
+        child: Text(label),
+      );
+    }
 
     return PopScope(
       canPop: !_busy,
@@ -169,8 +272,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Everything you save in this app lives on this phone. You can delete it '
-                      'for this account at any time.',
+                      'Your cart, addresses, wishlist and orders are saved with '
+                      'your account. You can delete the data, or the whole '
+                      'account, at any time.',
                       style: TextStyle(
                         fontSize: 14,
                         height: 1.45,
@@ -178,21 +282,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    OutlinedButton(
+                    dangerButton(
+                      label: _busyWith == 'data'
+                          ? 'Deleting...'
+                          : 'Delete my data',
                       onPressed: _busy ? null : () => _deleteData(owner),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: c.danger,
-                        side: BorderSide(color: c.border),
-                        minimumSize: const Size.fromHeight(48),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        textStyle: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
-                      child: Text(_busy ? 'Deleting...' : 'Delete my data'),
+                    ),
+                    const SizedBox(height: 10),
+                    dangerButton(
+                      label: _busyWith == 'account'
+                          ? 'Deleting...'
+                          : 'Delete my account',
+                      onPressed: _busy ? null : () => _deleteAccount(owner),
                     ),
                   ],
                 ),
@@ -225,6 +326,104 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog();
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _controller = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_controller.text.isEmpty) return;
+    Navigator.pop(context, _controller.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+
+    return AlertDialog(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.border),
+      ),
+      title: Text(
+        'Confirm it is you',
+        style: TextStyle(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: c.ink,
+        ),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Enter your password to delete your account.',
+            style: TextStyle(fontSize: 14, height: 1.45, color: c.muted),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: TextStyle(color: c.ink, fontSize: 16),
+            decoration: appInputDecoration(
+              context,
+              hint: 'Your password',
+              suffix: TextButton(
+                onPressed: () => setState(() => _obscure = !_obscure),
+                style: TextButton.styleFrom(
+                  foregroundColor: c.accentFg,
+                  minimumSize: const Size(56, 48),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                child: Text(_obscure ? 'Show' : 'Hide'),
+              ),
+            ),
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(
+            'Cancel',
+            style: TextStyle(color: c.muted, fontWeight: FontWeight.w600),
+          ),
+        ),
+        TextButton(
+          onPressed: _submit,
+          child: Text(
+            'Continue',
+            style: TextStyle(color: c.danger, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
     );
   }
 }

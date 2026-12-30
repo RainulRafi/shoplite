@@ -24,6 +24,7 @@ class AuthProvider extends ChangeNotifier {
   AuthFailure? _profileError;
   String? _notice;
   bool _disposed = false;
+  bool _leaving = false;
 
   int _session = 0;
 
@@ -38,6 +39,8 @@ class AuthProvider extends ChangeNotifier {
   AuthFailure? get profileError => _profileError;
   bool get signingIn => _busy;
   String? get notice => _notice;
+  bool get usesPassword => _user?.providers.contains('password') ?? false;
+  bool get usesGoogle => _user?.providers.contains('google.com') ?? false;
 
   Future<void> restore() => _restoring ??= _startListening();
 
@@ -63,7 +66,7 @@ class AuthProvider extends ChangeNotifier {
 
   void _onUser(AuthUser? authUser) {
     if (authUser == null) {
-      final lostSession = _status == AuthStatus.signedIn;
+      final lostSession = _status == AuthStatus.signedIn && !_leaving;
       _clearSession();
       if (lostSession) _notice = sessionEndedNotice;
       _status = AuthStatus.signedOut;
@@ -128,6 +131,35 @@ class AuthProvider extends ChangeNotifier {
       () => _gateway.sendPasswordReset(email),
       requireSignedOut: false,
     );
+  }
+
+  Future<AuthFailure?> reauthenticateWithPassword(String password) {
+    return _run(
+      () => _gateway.reauthenticateWithPassword(password),
+      requireSignedOut: false,
+    );
+  }
+
+  Future<AuthFailure?> reauthenticateWithGoogle() {
+    return _run(
+      () => _gateway.reauthenticateWithGoogle(),
+      requireSignedOut: false,
+    );
+  }
+
+  Future<AuthFailure?> deleteAccount() {
+    return _run(() async {
+      _leaving = true;
+      try {
+        await _gateway.deleteAccount();
+      } finally {
+        _leaving = false;
+      }
+      _clearSession();
+      _notice = null;
+      _status = AuthStatus.signedOut;
+      _notify();
+    }, requireSignedOut: false);
   }
 
   Future<AuthFailure?> _run(

@@ -311,4 +311,78 @@ void main() {
       },
     );
   });
+
+  group('deleting the account', () {
+    test('it knows how the person signed in', () async {
+      await auth.restore();
+
+      await auth.signInWithEmail('emily@x.test', 'pw');
+      expect(auth.usesPassword, isTrue);
+      expect(auth.usesGoogle, isFalse);
+
+      await auth.signOut();
+      await auth.signInWithGoogle();
+      expect(auth.usesGoogle, isTrue);
+      expect(auth.usesPassword, isFalse);
+    });
+
+    test('checking the password goes to Firebase', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+
+      final failure = await auth.reauthenticateWithPassword('secret1');
+
+      expect(failure, isNull);
+      expect(gateway.reauthPasswordCalls, 1);
+      expect(gateway.lastPassword, 'secret1');
+    });
+
+    test('a wrong password is returned and nothing is deleted', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+      gateway.failNextWith = AuthFailure.fromCode('wrong-password');
+
+      final failure = await auth.reauthenticateWithPassword('nope');
+
+      expect(failure!.type, AuthFailureType.invalidCredentials);
+      expect(gateway.deleteCalls, 0);
+      expect(auth.status, AuthStatus.signedIn);
+    });
+
+    test('choosing another Google account is refused', () async {
+      await auth.restore();
+      await auth.signInWithGoogle();
+      gateway.failNextWith = AuthFailure.fromCode('user-mismatch');
+
+      final failure = await auth.reauthenticateWithGoogle();
+
+      expect(failure!.type, AuthFailureType.differentAccount);
+    });
+
+    test('deleting signs the person out without a session notice', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+
+      final failure = await auth.deleteAccount();
+      await pumpEventQueue();
+
+      expect(failure, isNull);
+      expect(gateway.deleteCalls, 1);
+      expect(auth.status, AuthStatus.signedOut);
+      expect(auth.user, isNull);
+      expect(auth.notice, isNull);
+    });
+
+    test('a failed delete keeps the person signed in', () async {
+      await auth.restore();
+      await auth.signInWithEmail('emily@x.test', 'pw');
+      gateway.failNextWith = AuthFailure.fromCode('requires-recent-login');
+
+      final failure = await auth.deleteAccount();
+
+      expect(failure!.type, AuthFailureType.requiresRecentLogin);
+      expect(auth.status, AuthStatus.signedIn);
+      expect(auth.notice, isNull);
+    });
+  });
 }

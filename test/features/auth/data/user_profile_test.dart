@@ -73,4 +73,11 @@ void main() {
       expect(p.emailVerified, isTrue);
     });
   });
+  test('the sign-in methods are carried over', () {
+    final p = UserProfile.fromAuthUser(
+      const AuthUser(uid: 'u1', providerIds: ['password', 'google.com']),
+    );
+
+    expect(p.providers, ['password', 'google.com']);
+  });
 }

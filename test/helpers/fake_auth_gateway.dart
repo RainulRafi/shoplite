@@ -20,11 +20,14 @@ class FakeAuthGateway implements AuthGateway {
   AuthUser? userToReturn;
 
   int signInCalls = 0;
+  int googleCalls = 0;
   int registerCalls = 0;
   int resetCalls = 0;
   int verificationCalls = 0;
   int signOutCalls = 0;
-  int googleCalls = 0;
+  int reauthPasswordCalls = 0;
+  int reauthGoogleCalls = 0;
+  int deleteCalls = 0;
   String? lastEmail;
   String? lastPassword;
 
@@ -63,7 +66,12 @@ class FakeAuthGateway implements AuthGateway {
     _failIfAsked();
     final user =
         userToReturn ??
-        AuthUser(uid: '1', email: email.trim(), displayName: 'Test User');
+        AuthUser(
+          uid: '1',
+          email: email.trim(),
+          displayName: 'Test User',
+          providerIds: const ['password'],
+        );
     emit(user);
     return user;
   }
@@ -78,6 +86,7 @@ class FakeAuthGateway implements AuthGateway {
           uid: '1',
           email: 'google@x.test',
           displayName: 'Google User',
+          providerIds: ['google.com'],
         );
     emit(user);
     return user;
@@ -99,6 +108,7 @@ class FakeAuthGateway implements AuthGateway {
           uid: '1',
           email: email.trim(),
           displayName: displayName.trim(),
+          providerIds: const ['password'],
         );
     emit(user);
     return user;
@@ -124,6 +134,26 @@ class FakeAuthGateway implements AuthGateway {
     await holdReload?.future;
     _failIfAsked();
     return _current;
+  }
+
+  @override
+  Future<void> reauthenticateWithPassword(String password) async {
+    reauthPasswordCalls++;
+    lastPassword = password;
+    _failIfAsked();
+  }
+
+  @override
+  Future<void> reauthenticateWithGoogle() async {
+    reauthGoogleCalls++;
+    _failIfAsked();
+  }
+
+  @override
+  Future<void> deleteAccount() async {
+    deleteCalls++;
+    _failIfAsked();
+    emit(null);
   }
 
   @override

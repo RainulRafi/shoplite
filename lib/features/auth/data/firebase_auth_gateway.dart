@@ -135,6 +135,54 @@ class FirebaseAuthGateway implements AuthGateway {
     });
   }
 
+  @override
+  Future<void> reauthenticateWithPassword(String password) {
+    return _guard(() async {
+      final user = _auth.currentUser;
+      final email = user?.email;
+      if (user == null || email == null) throw const AuthFailure.unexpected();
+
+      final credential = EmailAuthProvider.credential(
+        email: email,
+        password: password,
+      );
+      await user.reauthenticateWithCredential(credential);
+    });
+  }
+
+  @override
+  Future<void> reauthenticateWithGoogle() {
+    return _guard(() async {
+      final user = _auth.currentUser;
+      if (user == null) throw const AuthFailure.unexpected();
+
+      final account = await _authenticateWithGoogle();
+      final idToken = account.authentication.idToken;
+      if (idToken == null) throw const AuthFailure.unexpected();
+
+      await user.reauthenticateWithCredential(
+        GoogleAuthProvider.credential(idToken: idToken),
+      );
+    });
+  }
+
+  @override
+  Future<void> deleteAccount() {
+    return _guard(() async {
+      final user = _auth.currentUser;
+      if (user == null) throw const AuthFailure.unexpected();
+
+      await user.delete();
+
+      try {
+        await _ensureGoogleReady();
+        await GoogleSignIn.instance.signOut();
+      } catch (e) {
+        if (kDebugMode) debugPrint('Google sign out skipped: $e');
+      }
+    });
+  }
+
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
@@ -158,6 +206,7 @@ class FirebaseAuthGateway implements AuthGateway {
       phoneNumber: user.phoneNumber ?? '',
       photoUrl: user.photoURL ?? '',
       emailVerified: user.emailVerified,
+      providerIds: [for (final p in user.providerData) p.providerId],
     );
   }
 }
