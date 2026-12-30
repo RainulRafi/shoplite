@@ -16,6 +16,8 @@ void main() {
       'network-request-failed': AuthFailureType.noConnection,
       'operation-not-allowed': AuthFailureType.notEnabled,
       'canceled': AuthFailureType.cancelled,
+      'requires-recent-login': AuthFailureType.requiresRecentLogin,
+      'user-mismatch': AuthFailureType.differentAccount,
     };
 
     expected.forEach((code, type) {

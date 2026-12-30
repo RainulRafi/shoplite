@@ -9,6 +9,7 @@ class UserProfile {
   final String image;
   final String phone;
   final bool emailVerified;
+  final List<String> providers;
 
   const UserProfile({
     required this.id,
@@ -19,6 +20,7 @@ class UserProfile {
     this.image = '',
     this.phone = '',
     this.emailVerified = false,
+    this.providers = const [],
   });
 
   factory UserProfile.fromAuthUser(AuthUser user) {
@@ -46,6 +48,7 @@ class UserProfile {
       image: user.photoUrl,
       phone: user.phoneNumber,
       emailVerified: user.emailVerified,
+      providers: user.providerIds,
     );
   }
 

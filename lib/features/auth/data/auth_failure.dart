@@ -8,6 +8,8 @@ enum AuthFailureType {
   noConnection,
   notEnabled,
   cancelled,
+  requiresRecentLogin,
+  differentAccount,
   unknown,
 }
 
@@ -65,6 +67,16 @@ class AuthFailure implements Exception {
         return const AuthFailure(
           AuthFailureType.notEnabled,
           'This sign-in method is not turned on yet.',
+        );
+      case 'requires-recent-login':
+        return const AuthFailure(
+          AuthFailureType.requiresRecentLogin,
+          'For your safety, please confirm it is you and try again.',
+        );
+      case 'user-mismatch':
+        return const AuthFailure(
+          AuthFailureType.differentAccount,
+          'That is a different account. Choose the one you signed in with.',
         );
       case 'canceled':
       case 'cancelled':

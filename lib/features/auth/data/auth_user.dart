@@ -9,6 +9,8 @@ class AuthUser {
   final String photoUrl;
   final bool emailVerified;
 
+  final List<String> providerIds;
+
   const AuthUser({
     required this.uid,
     this.email = '',
@@ -16,5 +18,6 @@ class AuthUser {
     this.phoneNumber = '',
     this.photoUrl = '',
     this.emailVerified = false,
+    this.providerIds = const [],
   });
 }
